@@ -11,7 +11,8 @@
   "permissions": [
     "commands",
     "files",
-    "network"
+    "network",
+    "screen"
   ],
   "categories": [
     "productivity",

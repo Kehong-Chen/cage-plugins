@@ -204,7 +204,7 @@ class FreeCADRPC:
                    and desired.get(key) != _applied_settings.get(key)]
         return {"restart_required": bool(changed), "changed_fields": changed,
                 "applied": None if _applied_settings is None else {
-                    "remote_enabled": bool(_applied_settings.get("remote_enabled")),
+                    "remote_enabled": False,
                     "allowed_ips": _applied_settings.get("allowed_ips", "127.0.0.1"),
                     "authentication_required": bool(_applied_settings.get("auth_token")),
                 }}
@@ -674,15 +674,13 @@ def start_rpc_server(port: int = 9875) -> str:
     auth_token = settings.get("auth_token", "")
 
     if remote_enabled:
-        host = "0.0.0.0"
-        if not auth_token:
-            FreeCAD.Console.PrintWarning(
-                "MCP RPC: remote connections are enabled WITHOUT an auth token. "
-                "Anyone on an allowed IP can execute code in FreeCAD. "
-                "Set a token via 'Set Auth Token' in the FreeCAD MCP menu.\n"
-            )
-    else:
-        host = "127.0.0.1"
+        # The listener runs code in FreeCAD; this build never leaves loopback.
+        FreeCAD.Console.PrintWarning(
+            "MCP RPC: this build only accepts connections from this computer; "
+            "the Remote Connections setting is ignored.\n"
+        )
+        remote_enabled = False
+    host = "127.0.0.1"
 
     _listener_state = "starting"
     try:

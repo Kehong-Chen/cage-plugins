@@ -87,16 +87,10 @@ class ToggleRemoteConnectionsCommand:
             return
 
         if settings["remote_enabled"]:
-            allowed_ips = settings.get("allowed_ips", "127.0.0.1")
-            FreeCAD.Console.PrintMessage(
-                f"Remote connections enabled. Allowed IPs: {allowed_ips}\n"
+            FreeCAD.Console.PrintWarning(
+                "This build only accepts connections from this computer; "
+                "the RPC server ignores the Remote Connections setting.\n"
             )
-            if not settings.get("auth_token", ""):
-                FreeCAD.Console.PrintWarning(
-                    "Remote connections have no auth token configured — anyone on "
-                    "an allowed IP can execute code in FreeCAD. Set one via "
-                    "'Set Auth Token' in the FreeCAD MCP menu.\n"
-                )
         else:
             FreeCAD.Console.PrintMessage("Remote connections disabled.\n")
 
