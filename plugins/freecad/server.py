@@ -3,8 +3,8 @@ macOS installers do not put on PATH, so its lookup, done again for each run,
 also looks in their install folders.
 
 Cage puts the tools of every plugin in one namespace, and names such as
-create_document are taken by other plugins, so every tool is renamed with a
-freecad_ prefix, along with the places that name another tool."""
+create_document are taken by other plugins, so every tool and prompt is
+renamed with a freecad_ prefix, along with the places that name another tool."""
 import glob
 import os
 import re
@@ -88,6 +88,11 @@ def prefix_tools():
         renamed[tool.name] = tool
     manager._tools = renamed
     upstream.ASSET_CREATION_STRATEGY = rename(upstream.ASSET_CREATION_STRATEGY)
+    # Prompt names share the namespace too; Blender's add-on also has asset_creation_strategy.
+    prompts = upstream.mcp._prompt_manager
+    prompts._prompts = {PREFIX + name: prompt for name, prompt in prompts._prompts.items()}
+    for name, prompt in prompts._prompts.items():
+        prompt.name = name
 
     def fix_result(value):
         if isinstance(value, TextContent):

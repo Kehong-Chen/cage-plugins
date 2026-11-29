@@ -1388,8 +1388,8 @@
       },
       "icon": "https://raw.githubusercontent.com/Lee-xeo/cage-plugins/main/plugins/freecad/icon.svg",
       "archive": "https://raw.githubusercontent.com/Lee-xeo/cage-plugins/main/dist/freecad-0.1.0.tar.gz",
-      "sha256": "36e5691ad0cd0d7f16054ebf4b4aa90e430ff8e4afe81d6315f58d6d81e421b8",
-      "bytes": 49776
+      "sha256": "ae3d61e333ab8cbc660a6706565cf5aa98ac015ffcbeae91390ac6df1469f2a7",
+      "bytes": 49909
     },
     {
       "name": "git-repository",

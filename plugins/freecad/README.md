@@ -4,7 +4,7 @@
 
 ## 来源
 
-基于 [neka-nat/freecad-mcp](https://github.com/neka-nat/freecad-mcp) 0.1.32，MIT 许可，版权归 Shirokuma (k tanaka)，许可全文见 [LICENSE](LICENSE)。`FreeCADMCP/` 是上游同一版本的 FreeCAD 插件（上游的 `addon/FreeCADMCP`），只改了 `rpc_server/rpc_server.py` 和 `rpc_server/commands.py` 两个文件：RPC 服务始终只监听本机 127.0.0.1，忽略「Remote Connections」设置，因为这个服务能在 FreeCAD 里运行任意代码，上游在开启远程连接且未设令牌时仍会启动。其余文件与上游一致。`server.py` 是本插件的启动文件：Windows 和 macOS 的 FreeCAD 安装程序不会把 `freecadcmd` 加进 `PATH`，每次运行无界面脚本时，它在 `PATH` 里找不到 `freecadcmd` 就到默认安装位置（Windows 的 `Program Files\FreeCAD *\bin`，macOS 的 `/Applications/FreeCAD*.app`）找版本最新的一个，所以插件加载后才安装 FreeCAD 也不用重新加载。Cage 里所有插件的工具共用一套名称，`create_document` 等通用名已被其他插件使用，所以它还给全部 18 个工具名加上 `freecad_` 前缀（如 `freecad_create_object`），并同步修改工具说明和回复里提到的工具名，再启动上游服务。上游没有使用统计。
+基于 [neka-nat/freecad-mcp](https://github.com/neka-nat/freecad-mcp) 0.1.32，MIT 许可，版权归 Shirokuma (k tanaka)，许可全文见 [LICENSE](LICENSE)。`FreeCADMCP/` 是上游同一版本的 FreeCAD 插件（上游的 `addon/FreeCADMCP`），只改了 `rpc_server/rpc_server.py` 和 `rpc_server/commands.py` 两个文件：RPC 服务始终只监听本机 127.0.0.1，忽略「Remote Connections」设置，因为这个服务能在 FreeCAD 里运行任意代码，上游在开启远程连接且未设令牌时仍会启动。其余文件与上游一致。`server.py` 是本插件的启动文件：Windows 和 macOS 的 FreeCAD 安装程序不会把 `freecadcmd` 加进 `PATH`，每次运行无界面脚本时，它在 `PATH` 里找不到 `freecadcmd` 就到默认安装位置（Windows 的 `Program Files\FreeCAD *\bin`，macOS 的 `/Applications/FreeCAD*.app`）找版本最新的一个，所以插件加载后才安装 FreeCAD 也不用重新加载。Cage 里所有插件的工具共用一套名称，`create_document` 等通用名已被其他插件使用，所以它还给全部 18 个工具名和提示词 `asset_creation_strategy`（Blender 插件有同名提示词）加上 `freecad_` 前缀（如 `freecad_create_object`），并同步修改工具说明和回复里提到的工具名，再启动上游服务。上游没有使用统计。
 
 ## 使用前
 
