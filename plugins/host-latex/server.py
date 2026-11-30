@@ -15,7 +15,7 @@ from pathlib import Path, PurePosixPath
 
 # The manifest uses Python's isolated mode. Only import helpers from this plugin.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from project_dependencies import TEX_SOURCES, apply_staged_edits, referenced_inputs
+from project_dependencies import ChapterSelection, TEX_SOURCES, apply_staged_edits, referenced_inputs
 if os.name == "nt":
     from windows_publish import pin_project
     from windows_sandbox import private_runtime, run_contained
@@ -220,11 +220,11 @@ def snapshot_project(root, staging, selections=(Path("."),), entry=None, cwd=Pat
                     if entry is not None and child.suffix.lower() in TEX_SOURCES:
                         pending.append(relative_child)
 
-    dynamic = stage_document_inputs(root, staging, cwd, pending, stage)
+    dynamic = stage_document_inputs(root, staging, cwd, pending, stage, entry)
     return skipped_links, files, total, dynamic
 
 
-def stage_document_inputs(root, staging, cwd, pending, stage):
+def stage_document_inputs(root, staging, cwd, pending, stage, entry):
     # LaTeX writes an .aux for each included chapter. Classic BibTeX needs
     # space-free filenames. Give these cases short names inside the job.
     entries = {}
@@ -246,6 +246,7 @@ def stage_document_inputs(root, staging, cwd, pending, stage):
         return entries[key].relative_to(working).with_suffix("").as_posix()
 
     graphics_dirs = set()
+    chapters = ChapterSelection(entry)
     scanned = {}
     changes = {}
     dynamic = False
@@ -257,7 +258,8 @@ def stage_document_inputs(root, staging, cwd, pending, stage):
             stage(relative)
             dependencies, edits, incomplete = referenced_inputs(
                 root, relative, cwd, staging / relative, graphics_dirs=graphics_dirs,
-                include_alias=lambda p: alias(p, ".tex"), bib_alias=lambda p: alias(p, p.suffix.lower()))
+                include_alias=lambda p: alias(p, ".tex"), bib_alias=lambda p: alias(p, p.suffix.lower()),
+                chapters=chapters)
             scanned[relative] = len(graphics_dirs)
             if edits:
                 changes[relative] = edits
@@ -267,10 +269,16 @@ def stage_document_inputs(root, staging, cwd, pending, stage):
         # a chapter. Revisit earlier sources before editing any temporary copy.
         pending.extend(path for path, count in scanned.items()
                        if count < len(graphics_dirs) and path.suffix.lower() in TEX_SOURCES)
+        if not pending:
+            pending.extend(path for path in chapters.required(root, cwd) if path not in scanned)
 
     for relative, edits in changes.items():
         apply_staged_edits(staging / relative, edits)
     for (relative, suffix), entry_path in entries.items():
+        if suffix == ".tex" and relative.with_suffix(".aux") in scanned:
+            # The second TeX pass reads the skipped chapter's labels and counter
+            # checkpoint through the same short name that was written to main.aux.
+            shutil.copyfile(staging / relative.with_suffix(".aux"), entry_path.with_suffix(".aux"))
         if relative not in scanned:
             continue
         if suffix == ".tex":
@@ -438,15 +446,15 @@ def compile_pdf(root, args, expected_root=None):
         if expected_root is not None and project.root_identity != expected_root:
             raise BuildError("共享项目目录已更换，请重新打开项目后再试。")
         original = source_path(root, relative)
-        explicit = "project_inputs" in args
-        if explicit and not isinstance(args["project_inputs"], list):
+        inputs = args.get("project_inputs", [])
+        if not isinstance(inputs, list):
             raise BuildError("project_inputs 必须是项目相对路径组成的列表。")
         if "working_directory" in args and not isinstance(args["working_directory"], str):
             raise BuildError("working_directory 必须是项目内的相对目录。")
-        requested = args.get("working_directory", relative.parent.as_posix() if explicit else None)
+        requested = args.get("working_directory")
         native_cwd = compilation_directory(root, original, requested).relative_to(root)
         checked_input(root, native_cwd)
-        selections = [input_name(name) for name in args.get("project_inputs", [])]
+        selections = [input_name(name) for name in inputs]
         base = Path(directory).resolve()
         staging, build = base / "project", base / "build"
         staging.mkdir()

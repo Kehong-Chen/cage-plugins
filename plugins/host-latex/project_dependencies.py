@@ -17,7 +17,7 @@ GRAPHICS = ("", ".pdf", ".png", ".jpg", ".jpeg", ".jbig2", ".jb2", ".mps", ".eps
 COMMANDS = {
     "input": ("", ".tex"), "include": (".tex",), "includeonly": (".tex",), "subfile": ("", ".tex"),
     "InputIfFileExists": ("", ".tex"), "IfFileExists": ("", ".tex"),
-    "@input": ("", ".tex"), "externaldocument": (".aux",),
+    "@input": ("", ".tex"), "@setckpt": (".aux",), "externaldocument": (".aux",),
     "usepackage": (".sty",), "RequirePackage": (".sty",),
     "documentclass": (".cls",), "LoadClass": (".cls",),
     "bibliography": (".bib",), "addbibresource": (".bib",),
@@ -111,14 +111,21 @@ class Reader:
         return None
 
 
-def arguments(data):
+def arguments(data, preamble=None):
     reader = Reader(data)
     verbatim = None
+    group = conditional = 0
+    in_document = False
     while reader.char:
         char = reader.take()
         if char == "%" and not verbatim:
             reader.comment()
         if char != "\\" or not reader.char:
+            if preamble is not None and not verbatim:
+                if char == "{":
+                    group += 1
+                elif char == "}" and group:
+                    group -= 1
             continue
         if not reader.char.isascii() or not (reader.char.isalpha() or reader.char == "@"):
             reader.take()  # Escaped punctuation, including literal \\ and \%.
@@ -128,10 +135,40 @@ def arguments(data):
             if name == "end" and reader.braced("{", "}") == verbatim:
                 verbatim = None
             continue
+        if preamble is not None:
+            if name == "newif":
+                reader.spaces()
+                if reader.char == "\\":
+                    reader.take()
+                    reader.word(lambda c: c.isalpha() or c == "@", 64)
+                continue
+            if name == "endinput" and not group and not conditional:
+                while reader.char in (" ", "\t"):
+                    reader.take()
+                if reader.char and reader.char not in "%\r\n":
+                    preamble.append(("unknown", None))
+                preamble = None
+            elif name.startswith("if"):
+                conditional += 1
+            elif name == "fi" and conditional:
+                conditional -= 1
+            elif name in ("begingroup", "bgroup"):
+                group += 1
+            elif name in ("endgroup", "egroup") and group:
+                group -= 1
         if name == "begin":
             env = reader.braced("{", "}")
             if env in VERBATIM:
                 verbatim = env
+            elif env == "document":
+                in_document = True
+            elif preamble is not None:
+                group += 1
+            continue
+        if preamble is not None and name == "end":
+            reader.braced("{", "}", keep=False)
+            if group:
+                group -= 1
             continue
         if name == "verb":
             if reader.char == "*":
@@ -182,7 +219,13 @@ def arguments(data):
                     value = '"' + quoted + reader.take()
             else:
                 value = reader.word(lambda c: not c.isspace() and c not in "\\{}%", FILE_OPERAND_LENGTH)
-        if value:
+        if preamble is not None and name in ("input", "includeonly"):
+            direct = not group and not conditional and not in_document
+            if name == "input" and not in_document and not literal(value):
+                preamble.append(("unknown", None))
+            elif direct or name == "includeonly":
+                preamble.append((name, value if direct else None))
+        if value or (name == "includeonly" and value == ""):
             yield name, value, reader.start, reader.comments
 
 
@@ -326,7 +369,87 @@ def matching_inputs(root, operand, bases, name):
                 yield relative
 
 
-def referenced_inputs(root, source, cwd, staged_file, *, graphics_dirs=None, include_alias=None, bib_alias=None):
+class ChapterSelection:
+    """Defer include edges until the entry and its ordinary inputs have been inspected."""
+
+    def __init__(self, entry):
+        self.entry = entry
+        self.preambles = {}
+        self.declarations = {}
+        self.chapters = {}
+        self.collecting_preamble = True
+        self.selection = None
+
+    def observe(self, root, source, bases, declarations):
+        # A selection in a conditional or a macro body may never execute.
+        # Trust declarations from the entry or an unconditionally input preamble.
+        self.preambles[source] = set()
+        selections = []
+        for name, value in declarations:
+            if name == "unknown":
+                selections.append(None)
+                continue
+            if name == "input":
+                operand = literal(value)
+                if operand and supported_path(operand):
+                    targets = set(matching_inputs(root, operand, bases, "input"))
+                    if len(targets) == 1:
+                        self.preambles[source].update(targets)
+                    else:
+                        selections.append(None)
+                continue
+            files = set()
+            for item in (value.split(",") if value is not None else [None]):
+                if item is not None and not item.strip():
+                    continue
+                operand = literal(item)
+                if not operand or not supported_path(operand):
+                    files = None
+                    break
+                files.add(operand.removesuffix(".tex"))
+                files.update(matching_inputs(root, operand, bases, "includeonly"))
+            selections.append(files)
+        if selections:
+            self.declarations[source] = selections
+
+    def selected(self):
+        if len(self.declarations) != 1:
+            return None
+        source, definitions = next(iter(self.declarations.items()))
+        if any(definition is None for definition in definitions):
+            return None
+        pending = [self.entry]
+        visited = set()
+        while pending:
+            path = pending.pop()
+            if path == source:
+                return definitions[-1]
+            if path not in visited:
+                visited.add(path)
+                pending.extend(self.preambles.get(path, ()))
+        return None
+
+    def required(self, root, cwd):
+        if self.collecting_preamble:
+            # Native LaTeX fixes this list before executing the chapter bodies.
+            self.selection = self.selected()
+            self.collecting_preamble = False
+        files = set()
+        for (name, chapter), aux in self.chapters.items():
+            if self.selection is None or chapter in self.selection or name in self.selection:
+                files.add(chapter)
+            elif aux is not None:
+                files.add(aux)
+        if self.selection is not None:
+            # The main .aux seeds first-pass labels and counters from a prior full build.
+            main_aux = existing_file(root, root / cwd / (self.entry.stem + ".aux"))
+            if main_aux is not None:
+                files.add(main_aux)
+        return files
+
+
+def referenced_inputs(root, source, cwd, staged_file, *, graphics_dirs=None, include_alias=None, bib_alias=None,
+                      chapters=None):
     """Return inputs, filename edits for the staged source and whether a name was nonliteral."""
     if source.suffix.lower() not in TEX_SOURCES:
         return [], [], False
@@ -341,7 +464,8 @@ def referenced_inputs(root, source, cwd, staged_file, *, graphics_dirs=None, inc
         if "\x00" in data.read(4096):
             return [], [], False
         data.seek(0)
-        for name, value, _, _ in arguments(data):
+        preamble = [] if chapters is not None and chapters.collecting_preamble and source not in chapters.preambles else None
+        for name, value, _, _ in arguments(data, preamble):
             if name == "graphicspath":
                 entry = literal(value)
                 if entry and supported_path(entry):
@@ -351,8 +475,14 @@ def referenced_inputs(root, source, cwd, staged_file, *, graphics_dirs=None, inc
                             graphics_dirs.add(root / directory)
                 elif not entry:
                     incomplete = True
+        if preamble is not None:
+            chapters.observe(root, source, base_dirs, preamble)
         data.seek(0)
         for name, value, start, comments in arguments(data):
+            if name == "includeonly" and not value:
+                continue
+            if name == "@setckpt" and source.suffix.lower() != ".aux":
+                continue
             graphics = name in ("includegraphics", "includepdf")
             offset = 0
             for item in value.split(",") if name in COMMA_LIST and value else (value,):
@@ -377,13 +507,28 @@ def referenced_inputs(root, source, cwd, staged_file, *, graphics_dirs=None, inc
                 else:
                     bases = (*base_dirs, *graphics_dirs) if graphics else base_dirs
                     matches = list(matching_inputs(root, operand, bases, name))
-                    if name != "includeonly":
+                    if chapters is not None and name in ("include", "includeonly"):
+                        if name == "include":
+                            for chapter in matches:
+                                aux = existing_file(root, (root / chapter).with_suffix(".aux"))
+                                chapters.chapters[operand.removesuffix(".tex"), chapter] = aux
+                        if not matches:
+                            # An excluded chapter can have a saved .aux without its .tex.
+                            aux_name = operand.removesuffix(".tex") + ".aux"
+                            for base in bases:
+                                aux = existing_file(root, base / aux_name)
+                                if aux is not None:
+                                    if name == "include":
+                                        found[aux.as_posix()] = aux
+                                    matches.append(aux.with_suffix(".tex"))
+                                    break
+                    elif name not in ("includeonly", "@setckpt"):
                         found.update((relative.as_posix(), relative) for relative in matches)
                     if not matches or replacement is None:
                         continue
-                    if name in ("include", "includeonly") and include_alias and not matches[0].is_relative_to(cwd):
+                    if name in ("include", "includeonly", "@setckpt") and include_alias and not matches[0].is_relative_to(cwd):
                         # LaTeX writes <name>.aux within the output tree as well.
-                        replacement = include_alias(matches[0])
+                        replacement = include_alias(matches[0].with_suffix(".tex"))
                     if name in ("bibliography", "bibliographystyle"):
                         # BibTeX's AUX reader rejects whitespace even within quotes.
                         # TeX quotes and detokenize wrappers aren't part of its filename.
@@ -396,9 +541,10 @@ def referenced_inputs(root, source, cwd, staged_file, *, graphics_dirs=None, inc
                 edits.extend(operand_edits(start, comments, left, left + len(text), replacement))
     # LaTeX opens the prepared bibliography/index by job name. Sources may
     # reside below cwd when the project normally runs TeX from the root.
-    for base in base_dirs:
-        for suffix in (".bbl", ".ind", ".gls"):
-            prepared = existing_file(root, base / (source.stem + suffix))
-            if prepared is not None:
-                found[prepared.as_posix()] = prepared
+    if source.suffix.lower() != ".aux":
+        for base in base_dirs:
+            for suffix in (".bbl", ".ind", ".gls"):
+                prepared = existing_file(root, base / (source.stem + suffix))
+                if prepared is not None:
+                    found[prepared.as_posix()] = prepared
     return stored_names(root, found.values()), edits, incomplete

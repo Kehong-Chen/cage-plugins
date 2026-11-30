@@ -1479,8 +1479,8 @@
       "runtime": "python3",
       "icon": "https://raw.githubusercontent.com/Lee-xeo/cage-plugins/main/plugins/host-latex/icon.svg",
       "archive": "https://raw.githubusercontent.com/Lee-xeo/cage-plugins/main/dist/host-latex-0.2.0.tar.gz",
-      "sha256": "a09afec88deba333f9a97df8ff761fcc45dd566f986bb2e70be46fc273d2d6ca",
-      "bytes": 40618
+      "sha256": "46b54ae0dd2ad682fd0ad5938c0c978bc9e06a4404039ab6b092b605a0f82015",
+      "bytes": 43507
     },
     {
       "name": "knowledge-memory",

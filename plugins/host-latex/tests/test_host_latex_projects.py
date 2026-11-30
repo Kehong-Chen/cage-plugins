@@ -68,6 +68,14 @@ class ProjectTests(unittest.TestCase):
         (self.root / "value.tex").unlink()
         self.assertEqual(server.compilation_directory(self.root, source, None), source.parent)
 
+    def test_project_inputs_do_not_resolve_an_ambiguous_working_directory(self):
+        write_files(self.root, {"paper/main.tex": br"\input{value.tex}",
+                                "value.tex": b"root", "paper/value.tex": b"paper"})
+        with patch.object(server, "texlive_engine", side_effect=AssertionError("unexpected compiler lookup")):
+            for extra in ({}, {"project_inputs": []}, {"project_inputs": ["value.tex"]}):
+                with self.subTest(extra=extra), self.assertRaisesRegex(server.BuildError, "working_directory"):
+                    server.compile_pdf(self.root, {"source": "paper/main.tex", **extra})
+
     def test_scoped_snapshot_skips_unrelated_tree_and_keeps_shared_inputs(self):
         files = {
             "paper/main.tex": br"\input{part}\includegraphics{../plots/result}\bibliography{../refs/library}",
@@ -319,16 +327,19 @@ class ProjectTests(unittest.TestCase):
                     br"\documentclass{article}\begin{document}\input{value.tex}\end{document}",
                     "alternate/value.tex": b"ALT23"})
         before = fingerprint(self.root)
-        for folder, expected in (("paper", b"SUB17"), ("alternate", b"ALT23")):
+        values = {".": b"ROOT42", "paper": b"SUB17", "alternate": b"ALT23"}
+        for folder, expected in values.items():
             with self.subTest(working_directory=folder):
-                args = {"source": "paper/compare.tex", "working_directory": folder, "engine": "pdflatex"}
+                args = {"source": "paper/compare.tex", "working_directory": folder,
+                        "project_inputs": [], "engine": "pdflatex"}
                 result = stdio(self.root, [call(1, "tools/call", {"name": "latex_compile",
                                            "arguments": args})])[0]["result"]
                 self.assertFalse(result.get("isError"), result)
                 pdf = self.root / result["structuredContent"]["pdf"]
                 data = subprocess.check_output([pdftotext, str(pdf), "-"])
                 self.assertIn(expected, data)
-                self.assertNotIn(b"ROOT42", data)
+                for other in set(values.values()) - {expected}:
+                    self.assertNotIn(other, data)
                 self.assertEqual(before, fingerprint(self.root))
 
     @unittest.skipUnless(os.environ.get("HOST_LATEX_TEST_TEX") == "1", "requires a real TeX runtime")
