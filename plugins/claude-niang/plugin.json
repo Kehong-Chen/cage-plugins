@@ -1,0 +1,20 @@
+{
+  "name": "claude-niang",
+  "displayName": "Claude Niang",
+  "version": "0.1.0",
+  "description": "A desktop character that shows the lines you give it, follows the music playing on this computer, and reports what it is doing.",
+  "icon": "icon.svg",
+  "engines": { "cage": ">=0.2.0" },
+  "kind": "host",
+  "platforms": ["windows"],
+  "permissions": ["files"],
+  "categories": ["desktop", "productivity"],
+  "contributes": {
+    "mcpServers": [
+      {
+        "id": "pet",
+        "command": ["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", "server.ps1"]
+      }
+    ]
+  }
+}
