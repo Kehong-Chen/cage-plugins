@@ -70,7 +70,8 @@ function Set-WidgetMusicEnabled([bool]$Enabled) {
   }catch{
     $script:musicLastError=$_.Exception.Message;Stop-WidgetMusic
     Write-WidgetLog $script:dataDir 'music' ('音乐律动无法启动：'+$script:musicLastError)
-    [Windows.MessageBox]::Show(('音乐律动暂时无法启动：'+$script:musicLastError),'Claude 娘')|Out-Null
+    # A modal dialog would block the UI thread; report the failure through the log instead.
+    Write-WidgetLog $script:dataDir 'music' ('音乐律动无法启动：'+$script:musicLastError)
   }
 }
 function Update-WidgetMusicPlacement($Frame,[double]$Dpi,[double]$X,[double]$Y,[bool]$Visible) {

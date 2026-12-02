@@ -36,7 +36,7 @@ function Find-WidgetClaudeDesktop {
   $squirrel=Join-Path $env:LOCALAPPDATA 'AnthropicClaude\claude.exe'
   if(Test-Path -LiteralPath $squirrel){$paths+=$squirrel}
   # Cage 环境：Claude 跑在客机里，宿主上提供窗口的是 Cage 工作台。
-  foreach($cage in @('D:\Cage\Cage.exe',(Join-Path $env:LOCALAPPDATA 'Programs\Cage\Cage.exe'))){if(Test-Path -LiteralPath $cage){$paths+=$cage}}
+  foreach($cage in @((Join-Path $env:LOCALAPPDATA 'Programs\Cage\Cage.exe'),(Join-Path $env:ProgramFiles 'Cage\Cage.exe'))){if($cage -and (Test-Path -LiteralPath $cage)){$paths+=$cage}}
   try{foreach($package in @(Get-AppxPackage -Name '*Claude*' -ErrorAction Stop)){if($package.InstallLocation){$paths+=$package.InstallLocation}}}catch{}
   try{foreach($process in @(Get-Process -Name claude,Cage -ErrorAction SilentlyContinue)){try{if($process.Path){$paths+=$process.Path}}catch{}}}catch{}
   return @($paths|Select-Object -Unique)

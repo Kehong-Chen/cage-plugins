@@ -8,13 +8,13 @@ try{
   . (Join-Path $PSScriptRoot 'runtime\supervisor-task.ps1')
   $null=Get-WidgetSupervisorInfo -AppDir $PSScriptRoot -Configuration $config
   # Refuse a foreign startup registration before stopping this installation.
-  if(Test-Path -LiteralPath $config.startupShortcut){
+  if($config.startupShortcut -and (Test-Path -LiteralPath $config.startupShortcut)){
     $link=(New-Object -ComObject WScript.Shell).CreateShortcut($config.startupShortcut)
     if(!(Test-WidgetStartupShortcutIdentity -Shortcut $link -AppDir $PSScriptRoot)){throw '启动文件夹里的 Claude 娘快捷方式属于另一个安装位置，未做修改。'}
   }
   $null=Unregister-WidgetSupervisorTask -AppDir $PSScriptRoot
   Stop-WidgetGui -AppDir $PSScriptRoot -DataDir $config.dataDir
-  if(Test-Path -LiteralPath $config.startupShortcut){Remove-Item -LiteralPath $config.startupShortcut}
+  if($config.startupShortcut -and (Test-Path -LiteralPath $config.startupShortcut)){Remove-Item -LiteralPath $config.startupShortcut}
   $config|Add-Member -NotePropertyName disabledAt -NotePropertyValue ([DateTime]::UtcNow.ToString('o')) -Force
   Write-WidgetSupervisorJson $configPath $config
   Write-Host '已停用 Claude 娘：开机启动已移除，挂件已关闭。' -ForegroundColor Green

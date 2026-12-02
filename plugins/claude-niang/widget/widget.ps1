@@ -1,8 +1,9 @@
-﻿param([switch]$CheckOnly,[switch]$Preview,[string]$AppDir=$PSScriptRoot)
+﻿param([switch]$CheckOnly,[switch]$Preview,[switch]$NoSupervisor,[string]$AppDir=$PSScriptRoot)
 $ErrorActionPreference='Stop'
 $script:appDir=$AppDir
+$script:NoSupervisor=[bool]$NoSupervisor
 $script:configPath=Join-Path $script:appDir 'installation.json'
-if(!(Test-Path -LiteralPath $script:configPath)){throw '请先运行「安装Claude娘.cmd」。'}
+if(!(Test-Path -LiteralPath $script:configPath)){throw '缺少 installation.json：请先通过插件或安装程序部署角色程序。'}
 $script:config=Get-Content -LiteralPath $script:configPath -Raw -Encoding UTF8 | ConvertFrom-Json
 # installation.json keeps the version that was installed; the files in this folder may be newer.
 $script:appVersion=[string]$script:config.version
@@ -321,6 +322,8 @@ $script:ui.Girl.Add_LostMouseCapture({
 # mutex while it runs, which is cheap to look for. A stop or disable request
 # (停用, reinstalling) is left alone.
 function Ensure-WidgetSupervisor {
+  # Started by an installer or plugin that manages its own lifetime: no login task.
+  if($script:NoSupervisor){return}
   $clock=$script:lifeClock.ElapsedMilliseconds
   if($clock-$script:lastSupervisorProbe-lt 30000){return}
   $script:lastSupervisorProbe=$clock
