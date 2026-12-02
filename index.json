@@ -577,10 +577,11 @@
     },
     {
       "name": "claude-niang",
-      "version": "0.1.0",
-      "description": "A desktop character that shows the lines you give it, follows the music playing on this computer, and reports what it is doing.",
+      "version": "0.2.0",
+      "description": "A desktop character that shows the lines you give it, follows the music playing on this computer, and reports what it is doing. Ships the character image and installs it on first use.",
       "permissions": [
-        "files"
+        "files",
+        "commands"
       ],
       "author": {
         "name": "Kehong-Chen"
@@ -677,9 +678,9 @@
         ]
       },
       "icon": "https://raw.githubusercontent.com/Lee-xeo/cage-plugins/main/plugins/claude-niang/icon.svg",
-      "archive": "https://raw.githubusercontent.com/Lee-xeo/cage-plugins/main/dist/claude-niang-0.1.0.tar.gz",
-      "sha256": "336e93aab5a93ddf10b2a646005e7c3a6a6c13b5ca23988b899dd93f90475ac7",
-      "bytes": 5866
+      "archive": "https://raw.githubusercontent.com/Lee-xeo/cage-plugins/main/dist/claude-niang-0.2.0.tar.gz",
+      "sha256": "0e84d11d7769f9ead9644f44be8ecabb4298934ff8b737c49da69ff9f4ac0110",
+      "bytes": 2092213
     },
     {
       "name": "clock",

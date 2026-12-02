@@ -1,14 +1,15 @@
 # Claude Niang
 
 A desktop character that lives at the corner of a window on this computer. This
-plugin gives the assistant three things it can do with that character.
+plugin ships the character program itself, so nothing else has to be installed
+first.
 
-## What it needs
+## What happens on first use
 
-- Windows 10 or 11, with Windows PowerShell.
-- The character program installed on this computer (its state lives in
-  `%LOCALAPPDATA%\ClaudeNiang\state`). The plugin does not install it and does
-  not start it; it only talks to a character that is already running.
+The first tool call copies the character program into
+`%LOCALAPPDATA%\Programs\claude-niang`, writes a small install record and starts
+it. Later calls reuse the running character. The character keeps its settings,
+images and quotes in `%LOCALAPPDATA%\ClaudeNiang\state`.
 
 ## Tools
 
@@ -20,11 +21,11 @@ plugin gives the assistant three things it can do with that character.
 
 ## Permissions and data
 
-- `files`: reads the character's state file and writes short requests into the
-  same folder (`%LOCALAPPDATA%\ClaudeNiang\state`). Nothing else on disk is
-  read or written.
-- No network access, no downloads, no child processes beyond the character
-  program's own behaviour.
+- `files`: copies the bundled character program into the user's program folder,
+  and reads/writes the character's own state folder only.
+- `commands`: starts the character program with Windows PowerShell.
+- No network access and no downloads: everything the character needs is inside
+  this plugin.
 - The plugin runs on this computer (host), as the signed-in user. Each call
   asks for confirmation unless you allow it always.
 
@@ -32,5 +33,5 @@ plugin gives the assistant three things it can do with that character.
 
 - The speech bubble shows the given line once, then returns to the character's
   own quotes.
-- If the character is not running, every tool reports that instead of failing
-  silently.
+- The character only appears while the window it follows is visible.
+- Node.js is optional and only used when importing a custom WAV sound later.

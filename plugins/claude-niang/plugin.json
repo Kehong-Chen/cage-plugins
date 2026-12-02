@@ -1,13 +1,13 @@
 {
   "name": "claude-niang",
   "displayName": "Claude Niang",
-  "version": "0.1.0",
-  "description": "A desktop character that shows the lines you give it, follows the music playing on this computer, and reports what it is doing.",
+  "version": "0.2.0",
+  "description": "A desktop character that shows the lines you give it, follows the music playing on this computer, and reports what it is doing. Ships the character image and installs it on first use.",
   "icon": "icon.svg",
   "engines": { "cage": ">=0.2.0" },
   "kind": "host",
   "platforms": ["windows"],
-  "permissions": ["files"],
+  "permissions": ["files", "commands"],
   "categories": ["desktop", "productivity"],
   "contributes": {
     "mcpServers": [
