@@ -35,3 +35,18 @@ images and quotes in `%LOCALAPPDATA%\ClaudeNiang\state`.
   own quotes.
 - The character only appears while the window it follows is visible.
 - Node.js is optional and only used when importing a custom WAV sound later.
+
+## Upstream and scope
+
+The character program and its default image are from **Gryphus-Triune/Claude-Niang**
+(<https://github.com/Gryphus-Triune/Claude-Niang>), built on GPT-Niang, under the
+MIT license. The upstream release used here is 1.3.3, modified for this plugin.
+
+Changes made in `widget/`: the usage/quota features were removed (the character
+no longer contacts claude.ai at all), the Cage workbench window was added as an
+accepted host window, and two external display requests (`say` and `character`)
+were added for this plugin's tools.
+
+**This plugin is written for Cage only.** It is not an official part of the
+upstream project, and it is not affiliated with or endorsed by its authors.
+Please report problems with this plugin to this repository, not upstream.

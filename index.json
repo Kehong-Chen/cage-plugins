@@ -679,8 +679,8 @@
       },
       "icon": "https://raw.githubusercontent.com/Lee-xeo/cage-plugins/main/plugins/claude-niang/icon.svg",
       "archive": "https://raw.githubusercontent.com/Lee-xeo/cage-plugins/main/dist/claude-niang-0.2.0.tar.gz",
-      "sha256": "0e84d11d7769f9ead9644f44be8ecabb4298934ff8b737c49da69ff9f4ac0110",
-      "bytes": 2092213
+      "sha256": "0ba349124763b008b9c71de1bfa572ec922eb93cdbdd2aea634d87d4fee80d2a",
+      "bytes": 2093239
     },
     {
       "name": "clock",
