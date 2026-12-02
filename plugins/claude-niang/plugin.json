@@ -1,8 +1,8 @@
 {
   "name": "claude-niang",
   "displayName": "Claude Niang",
-  "version": "0.3.0",
-  "description": "A desktop character that shows the lines you give it, follows the music playing on this computer, and reports what it is doing. Ships the character program and a stand-in image.",
+  "version": "0.3.1",
+  "description": "A desktop character that shows the lines you give it, follows the music playing on this computer, and reports what it is doing. Ships the character program and the original character image.",
   "icon": "icon.svg",
   "engines": {
     "cage": ">=0.2.0"

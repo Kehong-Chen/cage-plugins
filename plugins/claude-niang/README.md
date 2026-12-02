@@ -64,10 +64,11 @@ The character program is from **Gryphus-Triune/Claude-Niang**
 MIT license. The upstream release used here is 1.3.3, modified for this plugin;
 `source.json` records the same facts for the market index.
 
-The upstream default character image is **not** MIT-licensed and is therefore not
-distributed here. The image shipped with this plugin is a simple stand-in drawn
-for it under the MIT license; you can replace it in the character settings.
-Details are in `THIRD-PARTY-NOTICES.md` and `LICENSE-Claude-Niang.txt`.
+The upstream default character image is not covered by the MIT license. The
+upstream owner **granted this plugin permission to redistribute it** (confirmed
+by direct message, 2026-12-02), so the original image and its glasses
+calibration ship with the plugin. Details are in `THIRD-PARTY-NOTICES.md` and
+`LICENSE-Claude-Niang.txt`.
 
 **This plugin is written for Cage only.** It is not an official part of the
 upstream project, and it is not affiliated with or endorsed by its authors.
