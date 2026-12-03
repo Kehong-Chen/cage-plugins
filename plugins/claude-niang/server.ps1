@@ -5,19 +5,27 @@
 # session only; later calls reuse the running character. Everything stays on this
 # computer and nothing is registered to start at sign-in.
 $ErrorActionPreference = 'Stop'
-$Version = '0.3.0'
-$WidgetVersion = '1.4.1'
 
 $utf8 = New-Object System.Text.UTF8Encoding $false
 [Console]::InputEncoding = $utf8
 [Console]::OutputEncoding = $utf8
 
-$WidgetSource = Join-Path $PSScriptRoot 'widget'
-$ProgramDir = Join-Path $env:LOCALAPPDATA 'Programs\claude-niang'
-$StateDir = Join-Path $env:LOCALAPPDATA 'ClaudeNiang\state'
+$PluginRoot = $PSScriptRoot
+$Version = '0.0.0'
+try {
+    $manifest = Get-Content -LiteralPath (Join-Path $PluginRoot 'plugin.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ($manifest.version) { $Version = [string]$manifest.version }
+} catch { }
+$WidgetVersion = '1.4.1'
+
+$WidgetSource = Join-Path $PluginRoot 'widget'
+$ProgramDir = if ($env:CLAUDE_NIANG_PROGRAM_DIR) { $env:CLAUDE_NIANG_PROGRAM_DIR } else { Join-Path $env:LOCALAPPDATA 'Programs\claude-niang' }
+$StateDir = if ($env:CLAUDE_NIANG_STATE_DIR) { $env:CLAUDE_NIANG_STATE_DIR } else { Join-Path $env:LOCALAPPDATA 'ClaudeNiang\state' }
 $PresencePath = Join-Path $StateDir 'presence.json'
 $RequestPath = Join-Path $StateDir 'display-request.json'
+$StopFlag = Join-Path $StateDir 'stop.flag'
 $RecordPath = Join-Path $ProgramDir 'installation.json'
+$WidgetEntry = Join-Path $ProgramDir 'widget.ps1'
 
 function Find-Node {
     foreach ($command in @(Get-Command node.exe -All -ErrorAction SilentlyContinue)) {
@@ -29,22 +37,35 @@ function Find-Node {
     return $null
 }
 
-function Get-InstalledWidgetVersion {
+# The version baked into the package, derived from the bytes under widget/ so an
+# upgrade that only changes assets (for example the character image) is noticed.
+function Get-WidgetStamp {
+    if (-not (Test-Path -LiteralPath $WidgetSource)) { return '' }
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        $builder = New-Object System.Text.StringBuilder
+        $files = Get-ChildItem -LiteralPath $WidgetSource -Recurse -File | Sort-Object FullName
+        foreach ($file in $files) {
+            $relative = $file.FullName.Substring($WidgetSource.Length).Replace('\', '/')
+            $stream = [System.IO.File]::OpenRead($file.FullName)
+            try { $hash = [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-', '').ToLowerInvariant() }
+            finally { $stream.Dispose() }
+            $null = $builder.Append($relative).Append(':').Append($file.Length).Append(':').Append($hash).Append("`n")
+        }
+        $bytes = $utf8.GetBytes($builder.ToString())
+        return [BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-', '').ToLowerInvariant()
+    } finally {
+        $sha.Dispose()
+    }
+}
+
+function Get-InstalledWidgetStamp {
     if (-not (Test-Path -LiteralPath $RecordPath)) { return '' }
     try {
         $record = Get-Content -LiteralPath $RecordPath -Raw -Encoding UTF8 | ConvertFrom-Json
-        if ($record.widgetVersion) { return [string]$record.widgetVersion }
+        if ($record.widgetStamp) { return [string]$record.widgetStamp }
     } catch { }
     return ''
-}
-
-function Stop-Widget {
-    if (-not (Test-Path -LiteralPath $PresencePath)) { return }
-    try {
-        $state = Get-Content -LiteralPath $PresencePath -Raw -Encoding UTF8 | ConvertFrom-Json
-        if ($state.pid) { Stop-Process -Id ([int]$state.pid) -Force -ErrorAction SilentlyContinue }
-    } catch { }
-    Start-Sleep -Milliseconds 400
 }
 
 function Install-Widget {
@@ -55,8 +76,9 @@ function Install-Widget {
     Copy-Item -Path (Join-Path $WidgetSource '*') -Destination $ProgramDir -Recurse -Force
     $null = New-Item -ItemType Directory -Path $StateDir -Force
     $record = [ordered]@{
-        version = '1.4.0'
+        version = $WidgetVersion
         widgetVersion = $WidgetVersion
+        widgetStamp = (Get-WidgetStamp)
         appDir = $ProgramDir
         dataDir = $StateDir
         nodePath = (Find-Node)
@@ -64,13 +86,69 @@ function Install-Widget {
         installedAt = [DateTime]::UtcNow.ToString('o')
     }
     $json = ConvertTo-Json -InputObject $record -Depth 4
-    [System.IO.File]::WriteAllText($RecordPath, $json, $utf8)
+    $temp = $RecordPath + '.' + [Guid]::NewGuid().ToString('N') + '.tmp'
+    [System.IO.File]::WriteAllText($temp, $json, $utf8)
+    Move-Item -LiteralPath $temp -Destination $RecordPath -Force
+}
+
+function Get-PresenceState {
+    if (-not (Test-Path -LiteralPath $PresencePath)) { return $null }
+    try { return Get-Content -LiteralPath $PresencePath -Raw -Encoding UTF8 | ConvertFrom-Json } catch { return $null }
+}
+
+# True only when this PID is really the widget started from this install folder.
+# A stale presence file can point at an unrelated process that reused the PID.
+function Test-WidgetProcess([int]$ProcessId, $ExpectedCreation) {
+    if (-not $ProcessId -or $ProcessId -le 0) { return $false }
+    try {
+        $process = Get-CimInstance Win32_Process -Filter ('ProcessId=' + $ProcessId) -ErrorAction Stop
+    } catch {
+        return $false
+    }
+    if (-not $process) { return $false }
+    if ($process.Name -notin @('powershell.exe', 'pwsh.exe')) { return $false }
+    if (-not $process.CommandLine) { return $false }
+    $expected = '"' + $WidgetEntry + '"'
+    if ($process.CommandLine.IndexOf($expected, [StringComparison]::OrdinalIgnoreCase) -lt 0) { return $false }
+    if ($ExpectedCreation -and $process.CreationDate -ne $ExpectedCreation) { return $false }
+    return $true
+}
+
+function Stop-Widget {
+    $state = Get-PresenceState
+    if (-not $state -or -not $state.pid) { return }
+    $widgetPid = [int]$state.pid
+    $process = $null
+    try { $process = Get-CimInstance Win32_Process -Filter ('ProcessId=' + $widgetPid) -ErrorAction SilentlyContinue } catch { }
+    if (-not (Test-WidgetProcess $widgetPid $(if ($process) { $process.CreationDate } else { $null }))) {
+        # The PID now belongs to something else (or the character is already
+        # gone): leave that process alone and just drop the request flag.
+        Remove-Item -LiteralPath $StopFlag -ErrorAction SilentlyContinue
+        return
+    }
+    $null = New-Item -ItemType Directory -Path $StateDir -Force
+    [System.IO.File]::WriteAllText($StopFlag, 'stop', $utf8)
+    $deadline = [DateTime]::UtcNow.AddSeconds(6)
+    $creation = if ($process) { $process.CreationDate } else { $null }
+    while ([DateTime]::UtcNow -lt $deadline) {
+        Start-Sleep -Milliseconds 100
+        $current = $null
+        try { $current = Get-CimInstance Win32_Process -Filter ('ProcessId=' + $widgetPid) -ErrorAction SilentlyContinue } catch { }
+        if (-not $current) { break }
+        if ($creation -and $current.CreationDate -ne $creation) { break }
+    }
+    $still = $null
+    try { $still = Get-CimInstance Win32_Process -Filter ('ProcessId=' + $widgetPid) -ErrorAction SilentlyContinue } catch { }
+    if ($still -and (Test-WidgetProcess $widgetPid $creation)) {
+        Stop-Process -Id $widgetPid -Force -ErrorAction SilentlyContinue
+    }
+    Remove-Item -LiteralPath $StopFlag -ErrorAction SilentlyContinue
+    Start-Sleep -Milliseconds 300
 }
 
 function Test-WidgetAlive {
-    if (-not (Test-Path -LiteralPath $PresencePath)) { return $false }
-    try { $state = Get-Content -LiteralPath $PresencePath -Raw -Encoding UTF8 | ConvertFrom-Json } catch { return $false }
-    if (-not $state.pid) { return $false }
+    $state = Get-PresenceState
+    if (-not $state -or -not $state.pid) { return $false }
     if (-not (Get-Process -Id ([int]$state.pid) -ErrorAction SilentlyContinue)) { return $false }
     try {
         $age = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - [long]$state.at
@@ -79,19 +157,18 @@ function Test-WidgetAlive {
 }
 
 function Start-Widget {
-    $entry = Join-Path $ProgramDir 'widget.ps1'
-    if (-not (Test-Path -LiteralPath $entry)) { throw 'The character program is not installed' }
+    if (-not (Test-Path -LiteralPath $WidgetEntry)) { throw 'The character program is not installed' }
     # -NoSupervisor keeps the widget to this session: no login task, no resident
     # supervisor, no compiled launcher.
     $arguments = @('-NoLogo', '-NoProfile', '-NonInteractive', '-STA', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden',
-                   '-File', ('"' + $entry + '"'), '-NoSupervisor')
+                   '-File', ('"' + $WidgetEntry + '"'), '-NoSupervisor')
     Start-Process -FilePath 'powershell.exe' -ArgumentList $arguments -WindowStyle Hidden
 }
 
 function Ensure-Widget {
-    $missing = -not (Test-Path -LiteralPath (Join-Path $ProgramDir 'widget.ps1'))
-    $outdated = (Get-InstalledWidgetVersion) -ne $WidgetVersion
-    if ($missing -or $outdated) {
+    $installed = Test-Path -LiteralPath $WidgetEntry
+    $outdated = (-not $installed) -or ((Get-InstalledWidgetStamp) -ne (Get-WidgetStamp))
+    if ($outdated) {
         Stop-Widget
         Install-Widget
     }
@@ -104,12 +181,6 @@ function Ensure-Widget {
     throw 'The character program did not start'
 }
 
-function Get-Presence {
-    if (-not (Test-Path -LiteralPath $PresencePath)) { throw 'The character is not running on this computer' }
-    try { return Get-Content -LiteralPath $PresencePath -Raw -Encoding UTF8 | ConvertFrom-Json }
-    catch { throw 'The character state file could not be read' }
-}
-
 function Send-Request([string]$Mode, [hashtable]$Extra) {
     $request = [ordered]@{ mode = $Mode; at = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds(); nonce = [Guid]::NewGuid().ToString('N') }
     foreach ($key in $Extra.Keys) { $request[$key] = $Extra[$key] }
@@ -118,6 +189,12 @@ function Send-Request([string]$Mode, [hashtable]$Extra) {
     [System.IO.File]::WriteAllText($temp, $json, $utf8)
     Move-Item -LiteralPath $temp -Destination $RequestPath -Force
     return $true
+}
+
+function Get-Presence {
+    if (-not (Test-Path -LiteralPath $PresencePath)) { throw 'The character is not running on this computer' }
+    try { return Get-Content -LiteralPath $PresencePath -Raw -Encoding UTF8 | ConvertFrom-Json }
+    catch { throw 'The character state file could not be read' }
 }
 
 function Invoke-State($arguments) {
@@ -155,7 +232,7 @@ function Invoke-Music($arguments) {
 }
 
 $Handlers = @{ pet_state = 'Invoke-State'; pet_say = 'Invoke-Say'; pet_music = 'Invoke-Music' }
-$ToolText = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'tools.json'), $utf8)
+$ToolText = [System.IO.File]::ReadAllText((Join-Path $PluginRoot 'tools.json'), $utf8)
 $Tools = (ConvertFrom-Json -InputObject $ToolText).tools
 
 function Get-Answer($message) {
@@ -184,19 +261,24 @@ function Get-Answer($message) {
     return $null
 }
 
-while ($null -ne ($line = [Console]::In.ReadLine())) {
-    if ($line.Trim().Length -eq 0) { continue }
-    $id = $null
-    try {
-        $request = $line | ConvertFrom-Json
-        if ($null -eq $request.PSObject.Properties['id']) { continue }
-        $id = $request.id
-        $result = Get-Answer $request
-        $reply = @{ jsonrpc = '2.0'; id = $id }
-        if ($null -eq $result) { $reply.error = @{ code = -32601; message = 'method not found' } } else { $reply.result = $result }
-    } catch {
-        $reply = @{ jsonrpc = '2.0'; id = $id; error = @{ code = -32700; message = "invalid request: $($_.Exception.Message)" } }
+function Start-Server {
+    while ($null -ne ($line = [Console]::In.ReadLine())) {
+        if ($line.Trim().Length -eq 0) { continue }
+        $id = $null
+        try {
+            $request = $line | ConvertFrom-Json
+            if ($null -eq $request.PSObject.Properties['id']) { continue }
+            $id = $request.id
+            $result = Get-Answer $request
+            $reply = @{ jsonrpc = '2.0'; id = $id }
+            if ($null -eq $result) { $reply.error = @{ code = -32601; message = 'method not found' } } else { $reply.result = $result }
+        } catch {
+            $reply = @{ jsonrpc = '2.0'; id = $id; error = @{ code = -32700; message = "invalid request: $($_.Exception.Message)" } }
+        }
+        [Console]::Out.Write((ConvertTo-Json -InputObject $reply -Depth 20 -Compress) + "`n")
+        [Console]::Out.Flush()
     }
-    [Console]::Out.Write((ConvertTo-Json -InputObject $reply -Depth 20 -Compress) + "`n")
-    [Console]::Out.Flush()
 }
+
+# Dot-sourcing this file loads the functions for tests; running it starts the server.
+if ($MyInvocation.InvocationName -ne '.') { Start-Server }

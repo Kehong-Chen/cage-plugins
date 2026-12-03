@@ -73,3 +73,10 @@ calibration ship with the plugin. Details are in `THIRD-PARTY-NOTICES.md` and
 **This plugin is written for Cage only.** It is not an official part of the
 upstream project, and it is not affiliated with or endorsed by its authors.
 Please report problems with this plugin to this repository, not upstream.
+
+## Tests
+
+`tests/stop-widget.test.ps1` covers the install and upgrade path: a stale
+presence file that points at an unrelated process is not killed, a missing file
+is a no-op, and the bundled-content stamp changes whenever a packaged file
+changes.

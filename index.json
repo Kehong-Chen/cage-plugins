@@ -577,7 +577,7 @@
     },
     {
       "name": "claude-niang",
-      "version": "0.3.1",
+      "version": "0.3.2",
       "description": "A desktop character that shows the lines you give it, follows the music playing on this computer, and reports what it is doing. Ships the character program and the original character image.",
       "permissions": [
         "files",
@@ -685,9 +685,9 @@
         "url": "https://github.com/Gryphus-Triune/Claude-Niang"
       },
       "icon": "https://raw.githubusercontent.com/Lee-xeo/cage-plugins/main/plugins/claude-niang/icon.svg",
-      "archive": "https://raw.githubusercontent.com/Lee-xeo/cage-plugins/main/dist/claude-niang-0.3.1.tar.gz",
-      "sha256": "347bd08d5aee0c17d6ab346039814470a31a8058dbf8bc0cd8e1bff7ba13b791",
-      "bytes": 2095629
+      "archive": "https://raw.githubusercontent.com/Lee-xeo/cage-plugins/main/dist/claude-niang-0.3.2.tar.gz",
+      "sha256": "34f687948856a10a435743e1518715f9de86a15063b415dad804bd5510032739",
+      "bytes": 2098241
     },
     {
       "name": "clock",
